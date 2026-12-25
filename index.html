@@ -108,12 +108,12 @@ float r=length(fract(u)-.2-.6*vec2(hash(cell+.6),hash(cell+.8)))*res.y*lens*.5/s
 col+=vec3(.69,.8,1.)*step(.955,h)*(.58+.34*sin(t*1.6+h*500.))*(exp(-r*r*2.)+.06*exp(-r*.88));}
 float md=length((p-vec2(-.30,.33))*vec2(.9,1.25));
 col+=vec3(.88,.93,1.)*(smoothstep(.052,.03,md)*.9+.22*exp(-md*6.));
-float ec=.31+.08*sin(p.x*2.3+t*.05)+.045*sin(p.x*5.1-t*.08);
-float vb=exp(-pow((p.y-ec)/.1,2.));
-float rays=pow(noise(vec2(p.x*19.+t*.14,p.y*1.4)),1.8);
-float flow=.5+.5*noise(vec2(p.x*3.1-t*.08,7.));
+float ec=.30+.07*sin(p.x*2.1+t*.05)+.04*sin(p.x*4.6-t*.07);
+float vb=exp(-pow((p.y-ec)/.085,2.));
+float rays=.35+.65*noise(vec2(p.x*6.5+t*.12,p.y*1.2));
+float flow=.6+.4*noise(vec2(p.x*2.4-t*.06,7.));
 float curtain=vb*rays*flow;
-col+=mix(vec3(.05,.66,.52),vec3(.45,.25,.92),noise(vec2(p.x*1.7+t*.03,4.)))*(.42+.58*en)*curtain*1.9;
+col+=mix(vec3(.05,.55,.46),vec3(.32,.22,.78),noise(vec2(p.x*1.5+t*.03,4.)))*(.35+.5*en)*curtain*.95;
 float k=mod(t,9.5);
 vec2 stp=vec2(-1.6,.78)+vec2(1.,-.4)*k*.6;
 vec2 dv=p-stp;
@@ -331,8 +331,7 @@ float y=5.13-4.37*level+.28*(1.-b)-.26*sin(b*PI)+.26*pow(b,7.)+.19*(hash(vec2(j,
 vec3 tree=vec3(R*cos(ang),y,R*sin(ang));
 float grow=ease((t-21.6-5.8*(1.-level)-.55*b-.3*offset)/2.82);
 p=mix(p,tree,grow)+sin(grow*PI)*vec3(.46*sin(ang),.25,.46*cos(ang));
-a=mix(.23*arrive,.094,fall)*mix(1.,.42,ease((t-20.)/2.))*(1.-grow)+grow*(.139+.59*b*b);
-if(i%5==0)a+=.55*arrive*ease((ease((t-9.55)/4.47)-abs(ap-PI)*(-1./PI)-.96)*14.)*(1.-fall);
+a=mix(0.,.094,fall)*mix(1.,.42,ease((t-20.)/2.))*(1.-grow)+grow*(.139+.59*b*b);
 a*=.72+.27*sin(t*(1.+k*2.)+id);
 rgb=mix(mix(ice,vec3(.94,.94,1.),z*z),mix(vec3(1.,.36,.59),vec3(1.,.91,.92),h),ease((t-16.)/6.));
 size=2.19+2.5*k;
@@ -342,10 +341,10 @@ if(i%50==49){size+=3.*grow;a*=1.24;}
 float trail=float(i-60000)/4700.;float time=t-trail*1.15;
 p=tracer(time,side);
 p+=vec3(h-.5,k-.5,z-.5)*(.026+trail*.16);
-a=ease((time-5.45)/.42)*pow(1.-trail,2.)*.093*min(1.,length(tracer(time+.06,side)-tracer(time,side))*7.)*(1.-ease((t-29.2)/1.));
+a=ease((t-15.4)/2.2)*ease((time-5.45)/.42)*pow(1.-trail,2.)*.093*min(1.,length(tracer(time+.06,side)-tracer(time,side))*7.)*(1.-ease((t-29.2)/1.));
 rgb=mix(pearl,vec3(.76,.89,1.),ease((t-8.)/2.)*(1.-ease((t-16.)/4.)));
 size=2.+3.*z;
-if(i<60002){p=tracer(t,side);kind=1.;size=93.;a=1.57*ease((t-5.3)/.65)*(1.-ease((t-29.3)/1.));}
+if(i<60002){p=tracer(t,side);kind=1.;size=62.;a=1.15*ease((t-15.4)/.9)*(1.-ease((t-29.3)/1.));}
 }else if(i<72000){
 float s=(id-64700.)/7300.,rev=s*28.9-.14*(t-29.);
 float r=2.16*(1.-s)*ease(s*8.);
@@ -364,10 +363,24 @@ float age=t-5.41-.39*v,r=(1.-exp(-max(0.,age)*1.9))*z*1.87;
 p+=vec3(r*cos(phase),max(0.,age)*(1.38+h)-.81*age*age,r*sin(phase));rgb=gold;
 a=ease(age/.34)*(1.-ease((age-.68)/1.81));size=4.*k+2.;}
 }else if(i<84400){
-p=vec3(0,5.34,0)+heart(phase)*.155-vec3(0,.47,0);
-p.xy+=.03*vec2(k-.5,h-.5);
-a=ease((t-29.45)/2.)*.37;size=2.6;
-if(i==81500){p=vec3(0,5.29,0);size=109.+22.*sin(t*1.6);kind=1.;a=ease((t-29.)/2.)*(.81+.21*cos(2.*t)+1.4*exp(-pow(abs(t-31.5)*2.2,2.)));}
+float sid=id-81501.;
+float tri=floor(hash(vec2(sid,3.))*10.);
+float a0=tri*PI*.2+PI*.5,a1=(tri+1.)*PI*.2+PI*.5;
+float r0=mod(tri,2.)<.5?.37:.155,r1=mod(tri,2.)<.5?.155:.37;
+vec2 SA=vec2(cos(a0),sin(a0))*r0,SB=vec2(cos(a1),sin(a1))*r1;
+float u1=hash(vec2(sid,5.)),v1=hash(vec2(sid,7.));
+if(u1+v1>1.){u1=1.-u1;v1=1.-v1;}
+vec2 sp=SA*u1+SB*v1;
+float edge=step(sid,1700.);
+if(edge>.5){sp=SA+(SB-SA)*u1;sp*=(1.-.07*v1);}
+float pop=ease((t-29.05)/.55);
+sp*=.28+.72*pop;
+sp=rot(PI*.05*sin(t*1.25))*sp;
+p=vec3(sp.x,5.28+sp.y,.02*(v1-.5));
+a=ease((t-29.2)/1.1)*(edge>.5?.66:.34)*(.7+.3*sin(t*2.5+sid*.7));
+size=edge>.5?3.:2.1;
+rgb=mix(vec3(1.,.83,.4),vec3(1.,.97,.85),u1);
+if(i==81500){p=vec3(0,5.29,0);size=115.+24.*sin(t*1.6);kind=1.;a=ease((t-29.)/2.)*(.81+.21*cos(2.*t)+1.4*exp(-pow(abs(t-31.5)*2.2,2.)));}
 }else if(i<88300){
 p=vec3((u-.5)*25.+.46*sin(.56*t+z*8.),mod(h*11.-t*(.195+.32*k),11.)-.5,z*19.-10.);
 size=1.59+5.3*k;a=.56*ease(p.y*3.)*ease((10.5-p.y)*2.);rgb=vec3(.78,.87,1.);kind=k>.84?3.:0.;
@@ -386,11 +399,54 @@ if(a<.002)gl_Position=vec4(3.,3.,3.,1.);
 void main(){
 vec2 d=gl_PointCoord*2.-1.;float r=length(d);
 float lum=exp(-6.4*r*r)+.09*exp(-3.*r);
-if(kind==1.)lum=1.33*exp(-182.*r*r)+.43*exp(-7.*r)+1.5*exp(-2.65*r-61.*min(abs(d.x),abs(d.y)));
+if(kind==1.)lum=1.33*exp(-182.*r*r)+.43*exp(-7.*r)+1.5*exp(-2.65*r-61.*min(abs(d.x),abs(d.y)))+.95*exp(-3.1*r-78.*min(abs((d.x+d.y)*.7071),abs((d.x-d.y)*.7071)));
 if(kind==2.)lum=.55*exp(-6.*r)+.36*exp(-46.*r*r);
 if(kind==3.)lum=(.2+.8*pow(.5+.5*cos(6.*atan(d.y,d.x)+t),5.))*(1.-smoothstep(.42,.96,r));
 frag=vec4(rgb*lum,1.);}`)
 
+const heart3d=program(`
+uniform vec3 hc;uniform float hs,hb;
+layout(location=0) in vec3 hp;
+layout(location=1) in vec3 hn;
+layout(location=2) in float hr;
+out vec3 hcol;
+void main(){
+float sw=.3*sin((t-9.)*.85);
+vec3 q=hp-vec3(0.,.12,0.);
+q.xz=rot(sw)*q.xz;
+q*=hb;
+vec3 p=hc+q*hs;
+float ap=ease((t-9.5-hr*.9)/2.2);
+float dis=ease((t-15.8-hr*.6)/3.6);
+float a0=hr*TAU+(1.-ap)*3.4;
+float ring=1.-ap;
+p.xz+=vec2(cos(a0),sin(a0))*ring*(1.5+.6*hr);
+p.y+=ring*(.45+.5*hr);
+float a1=hr*TAU+dis*4.8;
+p+=vec3(sin(a1)*.55,.35*dis+.9*dis*dis,cos(a1)*.4)*dis;
+p.xz=rot(dis*2.2)*p.xz;
+vec3 nn=hn;
+nn.xz=rot(sw)*nn.xz;
+vec3 vd=normalize(eye-p);
+vec3 L=normalize(vec3(-.55,.62,.55));
+float lit=max(dot(nn,L),0.);
+float rim=pow(max(0.,1.-abs(dot(nn,vd))),2.4);
+float tw=.7+.3*sin(t*2.4+hr*47.);
+vec3 col=mix(vec3(.18,.24,.68),vec3(.66,.78,1.),.16+.84*lit);
+col+=vec3(1.,.5,.7)*rim*.85;
+col+=vec3(1.,.96,.92)*pow(max(dot(reflect(-L,nn),vd),0.),16.)*.6;
+col*=tw;
+float al=ap*(1.-dis);
+float fl=exp(-pow((t-12.4)*2.6,2.))*al;
+col+=vec3(.45,.62,.95)*fl*.55;
+col*=al*(.56+.32*rim+.22*lit);
+gl_Position=project(p);
+float d=gl_Position.w;
+gl_PointSize=clamp((2.6+2.4*hr+1.6*rim)*min(res.y,res.x*1.08)*.00172*clamp(10./max(d,.1),.5,1.7),1.8,46.);
+hcol=col;
+if(al<.004||ap<.002)gl_Position=vec4(3.,3.,3.,1.);
+}`,`in vec3 hcol;out vec4 frag;
+void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);frag=vec4(hcol*(exp(-6.2*r)+.22*exp(-2.1*r)),1.);}`)
 const pine=program(`
 out float h;out float side;out float hue;
 void main(){
@@ -427,6 +483,44 @@ if(i&&j)a.push(...prev[i-1],...prev[i],...row[i],...prev[i-1],...row[i],...row[i
 prev=row}
 let vao=G.createVertexArray();G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,new Float32Array(a),G.STATIC_DRAW);G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,0,0);G.bindVertexArray(null);return {vao,n:a.length/3}}
 const hills=B?null:terrain()
+function buildHeart(N){
+const data=new Float32Array(N*7)
+let seed=20261225>>>0
+const rnd=()=>{seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
+const F=(x,y,z)=>{const a=x*x+2.25*z*z+y*y-1;return a*a*a-x*x*y*y*y-.1125*z*z*y*y*y}
+let k=0,guard=0
+while(k<N&&guard<N*8){
+guard++
+const u=rnd()*2-1,ph=rnd()*tau,sq=Math.sqrt(1-u*u)
+const dx=sq*Math.cos(ph),dy=u,dz=sq*Math.sin(ph)
+let lo=.05,hi=2.3
+if(F(dx*hi,dy*hi,dz*hi)<=0)continue
+for(let it=0;it<22;it++){const m=(lo+hi)*.5;if(F(dx*m,dy*m,dz*m)<0)lo=m;else hi=m}
+const r=(lo+hi)*.5,x=dx*r,y=dy*r,z=dz*r
+const a=x*x+2.25*z*z+y*y-1,b=3*a*a
+let gx=b*2*x-2*x*y*y*y
+let gy=b*2*y-3*x*x*y*y-.1125*3*z*z*y*y
+let gz=b*4.5*z-.225*z*y*y*y
+const gl2=Math.sqrt(gx*gx+gy*gy+gz*gz)||1
+gx/=gl2;gy/=gl2;gz/=gl2
+const nd=Math.abs(gx*dx+gy*dy+gz*dz)
+if(rnd()>Math.min(1,nd*2/(r*r)))continue
+const o=k*7
+data[o]=x;data[o+1]=y;data[o+2]=z
+data[o+3]=gx;data[o+4]=gy;data[o+5]=gz
+data[o+6]=rnd()
+k++
+}
+const buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,k*7),G.STATIC_DRAW)
+const vao=G.createVertexArray();G.bindVertexArray(vao)
+G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,28,0)
+G.enableVertexAttribArray(1);G.vertexAttribPointer(1,3,G.FLOAT,false,28,12)
+G.enableVertexAttribArray(2);G.vertexAttribPointer(2,1,G.FLOAT,false,28,24)
+G.bindVertexArray(null)
+return {vao,n:k}
+}
+const heart=buildHeart(16000)
+
 const nova=program(`
 uniform vec3 burst;out vec3 tint;
 void main(){
@@ -519,19 +613,39 @@ G.activeTexture(G.TEXTURE1);G.bindTexture(G.TEXTURE_2D,null);G.activeTexture(G.T
 bind(b);let u=use(blur);sample(u.src,a.tex);G.uniform2f(u.axis,x/small.w,y/small.h);G.uniform1f(u.cut,cut);fullscreen()}
 let at=0,last=0,playing=true,timer,auto=true,point=[.5,.5]
 let lines=[...wish.children]
+function camOrig(t,aspect){
+let near=E(t/4),rise=E((t-4.04)/5.95),settle=E((t-15.8)/6.8),endview=E((t-22)/11),narrow=aspect<1.19
+return [-.29+.22*near+.16*rise-.19*settle+.17*endview+.057*sin(.21*t),
+.62+2.06*rise-1.36*settle+1.01*endview+(narrow?-.72:0)*endview,
+5.45-2.42*near+6.88*rise-.29*settle+1.65*endview+.12*sin(.37*t),
+2.17-.46*near+.29*rise-.63*settle+1.61*endview]
+}
+const CAMK=[[0,-.29,.62,5.45,2.17],[3.9,-.10,.66,3.15,1.78],[8.8,.10,2.45,6.4,2.05],[11.8,.02,2.50,6.1,2.10],[14.8,-.14,2.52,6.0,2.22],[17.4,-.06,2.60,7.0,2.30]]
+function camSample(t,aspect){
+if(t>=24)return camOrig(t,aspect)
+const K=CAMK.concat([[21,...camOrig(21,aspect)],[22.5,...camOrig(22.5,aspect)],[24,...camOrig(24,aspect)]])
+let i=0;while(i<K.length-2&&t>=K[i+1][0])i++
+const k0=K[i],k1=K[i+1],kp=K[Math.max(0,i-1)],kn=K[Math.min(K.length-1,i+2)]
+const dt=k1[0]-k0[0],u=(t-k0[0])/dt
+const h00=2*u*u*u-3*u*u+1,h10=u*u*u-2*u*u+u,h01=-2*u*u*u+3*u*u,h11=u*u*u-u*u
+const r=[0,0,0,0]
+for(let c=1;c<=4;c++){
+const m0=(k1[c]-kp[c])/(k1[0]-kp[0]),m1=(kn[c]-k0[c])/(kn[0]-k0[0])
+r[c-1]=h00*k0[c]+h10*dt*m0+h01*k1[c]+h11*dt*m1
+}
+return r
+}
 function show(t){
 let en=energyAt(t)
-let f=t-22,near=E(t/4),rise=E((t-4.04)/5.95),settle=E((t-15.8)/6.8),endview=E((t-22.)/11.),aspect=c.width/c.height,narrow=aspect<1.19
-let yaw=-.29+.22*near+.16*rise-.19*settle+.17*endview+.057*sin(.21*t)
-let aimY=.62+2.06*rise-1.36*settle+1.01*endview+(narrow?-.72:0)*endview
-let distance=5.45-2.42*near+6.88*rise-.29*settle+1.65*endview+.12*sin(.37*t)
-let height=2.17-.46*near+.29*rise-.63*settle+1.61*endview
+let f=t-22,aspect=c.width/c.height
+let cc=camSample(t,aspect)
+let yaw=cc[0],aimY=cc[1],distance=cc[2],height=cc[3]
 let lens=2.73*Math.min(1,aspect*1.08)
 distance-=.09*en;lens*=1.+.02*en
 let theta=Math.atan2(aimY-height,distance),sy=sin(yaw),cy=cos(yaw),ct=cos(theta),st=sin(theta)
 let forward=[-sy*ct,st,-cy*ct],up=[sy*st,ct,cy*st],right=[cy,0,-sy],eye=[distance*sy,height,distance*cy]
 point=[.5,.5-.5*lens*((.42*(1-.41*E((t-7)/8))-height)*ct-distance*st)/(distance*ct+(.42*(1-.41*E((t-7)/8))-height)*st)]
-uniforms={t,f,mode:2,en,forward,up,right,eye,lens,res:[c.width,c.height]}
+uniforms={t,f,mode:2,en,hc:[0,2.45,-.45],hs:Math.min(.95*(distance*aspect/lens)/1.139,.76*(distance/lens)/2.22),hb:1+.028*Math.pow(Math.max(0,Math.sin((t-11.2)*3.15)),6)+.03*en,forward,up,right,eye,lens,res:[c.width,c.height]}
 bind(screen);G.disable(G.BLEND);G.disable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(sky);fullscreen()
 G.enable(G.DEPTH_TEST)
 use(ridge);G.bindVertexArray(hills.vao);G.drawArrays(G.TRIANGLES,0,hills.n);G.bindVertexArray(null)
@@ -539,6 +653,7 @@ use(pine);G.drawArrays(G.TRIANGLES,0,5400);use(roses);G.drawArrays(G.POINTS,0,25
 use(petals);G.drawArraysInstanced(G.TRIANGLES,0,1404,compact?520:1670);use(parcel);G.drawArrays(G.TRIANGLES,0,1992)
 G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.ONE,G.ONE)
 use(dust);G.drawArrays(G.POINTS,0,91500);use(lace);G.drawArrays(G.POINTS,0,59960);use(snow);G.drawArrays(G.POINTS,0,compact?1300:2400)
+if(t>9.4&&t<19.5){use(heart3d);G.bindVertexArray(heart.vao);G.drawArrays(G.POINTS,0,heart.n);G.bindVertexArray(null)}
 G.depthMask(true);G.disable(G.BLEND);G.disable(G.DEPTH_TEST)
 diffuse(screen,small,.64,0,.29);diffuse(small,temp,0,.92,0);diffuse(temp,small,1.6,0,0);diffuse(small,temp,0,1.6,0)
 bind(null);let u=use(finalPass);sample(u.src,screen.tex);sample(u.bloom,temp.tex,1);fullscreen();G.activeTexture(G.TEXTURE1);G.bindTexture(G.TEXTURE_2D,null);G.activeTexture(G.TEXTURE0);G.bindTexture(G.TEXTURE_2D,null)
@@ -556,7 +671,7 @@ const DBG=new URLSearchParams(location.search)
 const veil=document.createElement('div');veil.id='veil';veil.innerHTML='<i></i><span>轻触屏幕 · 开启</span>';document.body.appendChild(veil)
 const sndBtn=document.createElement('button');sndBtn.id='snd';sndBtn.setAttribute('aria-label','声音开关');sndBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wv" d="M16.6 8.6a5 5 0 0 1 0 6.8"/><path class="mx" d="M16.5 9.5l5 5m0-5l-5 5"/></svg>';document.body.appendChild(sndBtn)
 const replayBtn=document.createElement('button');replayBtn.id='replay';replayBtn.textContent='再看一次';document.body.appendChild(replayBtn)
-const FX=[[10.9,.28,.66],[22.7,.72,.62],[25.9,.26,.72],[30.7,.5,.8],[33.95,.24,.62],[34.3,.76,.64],[41.3,.7,.7],[43.4,.3,.74]]
+const FX=[[12.95,.74,.66],[22.7,.72,.62],[25.9,.26,.72],[30.7,.5,.8],[33.95,.24,.62],[34.3,.76,.64],[41.3,.7,.7],[43.4,.3,.74]]
 let firedFX=0
 function tickFX(){
 while(firedFX<FX.length&&at>=FX[firedFX][0]){bursts.push([FX[firedFX][1],FX[firedFX][2],performance.now()]);if(bursts.length>7)bursts.shift();firedFX++}
