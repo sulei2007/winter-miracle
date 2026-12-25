@@ -422,24 +422,43 @@ col*=1.-.55*smoothstep(.24,.75,length(uv-.5));
 col=pow(1.-exp(-1.38*col),vec3(.93));
 frag=vec4(col*ease((t+.45)/1.75),1.);
 }`)
-function target(depth){let tex=texture(),fb=G.createFramebuffer();G.bindFramebuffer(G.FRAMEBUFFER,fb);G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0,G.TEXTURE_2D,tex,0)
+function newTarget(w,h,depth){
+G.activeTexture(G.TEXTURE0)
+let tex=texture()
+G.texImage2D(G.TEXTURE_2D,0,G.RGBA8,w,h,0,G.RGBA,G.UNSIGNED_BYTE,null)
+let fb=G.createFramebuffer()
+G.bindFramebuffer(G.FRAMEBUFFER,fb)
+G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0,G.TEXTURE_2D,tex,0)
 let dep=null
-if(depth){dep=G.createTexture();G.bindTexture(G.TEXTURE_2D,dep)
+if(depth){
+dep=G.createTexture();G.bindTexture(G.TEXTURE_2D,dep)
 for(let [k,v] of [[G.TEXTURE_MIN_FILTER,G.NEAREST],[G.TEXTURE_MAG_FILTER,G.NEAREST],[G.TEXTURE_WRAP_S,G.CLAMP_TO_EDGE],[G.TEXTURE_WRAP_T,G.CLAMP_TO_EDGE]])G.texParameteri(G.TEXTURE_2D,k,v)
-G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,dep,0)}
-return {tex,fb,dep,full:!!depth}}
-let screen=target(true),small=target(),temp=target()
+G.texImage2D(G.TEXTURE_2D,0,G.DEPTH_COMPONENT24,w,h,0,G.DEPTH_COMPONENT,G.UNSIGNED_INT,null)
+G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,dep,0)
+}
+let st=G.checkFramebufferStatus(G.FRAMEBUFFER)
+if(st!==G.FRAMEBUFFER_COMPLETE&&dep){
+G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,null,0)
+G.deleteTexture(dep);dep=null
+st=G.checkFramebufferStatus(G.FRAMEBUFFER)
+}
+G.activeTexture(G.TEXTURE0);G.bindTexture(G.TEXTURE_2D,null)
+G.bindFramebuffer(G.FRAMEBUFFER,null)
+if(st!==G.FRAMEBUFFER_COMPLETE)throw Error('FBO incomplete 0x'+st.toString(16)+' '+w+'x'+h)
+return {tex,fb,dep,full:depth,w,h}
+}
+function disposeTarget(a){if(!a)return;try{G.deleteFramebuffer(a.fb);G.deleteTexture(a.tex);if(a.dep)G.deleteTexture(a.dep)}catch(e){}}
+let screen=null,small=null,temp=null,hasDepth=false
 function resize(){
 let scale=Math.min(compact?1.5:devicePixelRatio,compact?1000/innerWidth:9,compact?1150/innerHeight:9,devicePixelRatio,2048/innerWidth,1440/innerHeight)
 c.width=Math.round(innerWidth*scale);c.height=Math.round(innerHeight*scale)
-for(let a of [screen,small,temp]){
-let w=a.w=Math.ceil(c.width/(a.full?1:3)),h=a.h=Math.ceil(c.height/(a.full?1:3))
-G.bindTexture(G.TEXTURE_2D,a.tex);G.texImage2D(G.TEXTURE_2D,0,G.RGBA8,w,h,0,G.RGBA,G.UNSIGNED_BYTE,null)
-if(a.dep){G.bindTexture(G.TEXTURE_2D,a.dep);G.texImage2D(G.TEXTURE_2D,0,G.DEPTH_COMPONENT24,w,h,0,G.DEPTH_COMPONENT,G.UNSIGNED_INT,null)}
-}}
+let W=c.width,H=c.height,SW=Math.ceil(W/3),SH=Math.ceil(H/3)
+disposeTarget(screen);disposeTarget(small);disposeTarget(temp)
+screen=newTarget(W,H,true);hasDepth=!!screen.dep
+small=newTarget(SW,SH,false)
+temp=newTarget(SW,SH,false)
+}
 onresize=resize;resize()
-for(let a of [screen,small,temp]){G.bindFramebuffer(G.FRAMEBUFFER,a.fb);let stt=G.checkFramebufferStatus(G.FRAMEBUFFER);if(stt!==G.FRAMEBUFFER_COMPLETE)throw Error('FBO incomplete 0x'+stt.toString(16)+' '+(a.w||0)+'x'+(a.h||0))}
-G.bindFramebuffer(G.FRAMEBUFFER,null)
 function bind(a){G.bindFramebuffer(G.FRAMEBUFFER,a?a.fb:null);G.viewport(0,0,a?a.w:c.width,a?a.h:c.height)}
 function sample(loc,tex,n=0){G.activeTexture(G.TEXTURE0+n);G.bindTexture(G.TEXTURE_2D,tex);G.uniform1i(loc,n)}
 function fullscreen(){G.drawArrays(G.TRIANGLES,0,3)}
