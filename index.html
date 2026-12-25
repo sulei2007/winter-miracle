@@ -520,6 +520,65 @@ G.bindVertexArray(null)
 return {vao,n:k}
 }
 const heart=buildHeart(16000)
+const TXT='文敏圣诞快乐'
+function buildText(N){
+const CW=1024,CH=232,cv=document.createElement('canvas');cv.width=CW;cv.height=CH
+const x=cv.getContext('2d')
+x.fillStyle='#000';x.fillRect(0,0,CW,CH)
+x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle'
+x.font='600 156px "Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif'
+x.fillText(TXT,CW/2,CH/2+4)
+x.strokeStyle='#fff';x.lineWidth=2.6;x.strokeText(TXT,CW/2,CH/2+4)
+const d=x.getImageData(0,0,CW,CH).data
+const pts=[];let minx=CW,maxx=0,miny=CH,maxy=0
+for(let yy=0;yy<CH;yy++)for(let xx=0;xx<CW;xx++){if(d[(yy*CW+xx)*4]>120){pts.push(xx,yy);if(xx<minx)minx=xx;if(xx>maxx)maxx=xx;if(yy<miny)miny=yy;if(yy>maxy)maxy=yy}}
+const bw=Math.max(1,maxx-minx),bh=Math.max(1,maxy-miny),n=Math.max(1,pts.length/2)
+const arr=new Float32Array(N*3)
+for(let i=0;i<N;i++){const q=(Math.random()*n|0)*2
+arr[i*3]=(pts[q]+Math.random()-minx)/bw
+arr[i*3+1]=1-(pts[q+1]+Math.random()-miny)/bh
+arr[i*3+2]=i+Math.random()*113}
+const vao=G.createVertexArray();G.bindVertexArray(vao)
+const buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);G.bufferData(G.ARRAY_BUFFER,arr,G.STATIC_DRAW)
+G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,12,0);G.bindVertexArray(null)
+return {vao,n:N,asp:bw/bh}
+}
+const ptext=program(`uniform vec2 tbox,thalf,tstar;uniform float tsweep;
+layout(location=0) in vec3 tp;out vec3 pc;out float pk;
+void main(){
+float u=tp.x,v=tp.y,id=tp.z;
+vec2 tg=tbox+vec2((u-.5)*2.*thalf.x,(v-.5)*2.*thalf.y);
+float delay=floor(u*6.)/6.*.5+hash(vec2(id,3.))*.22;
+float k=ease((t-29.62-delay)/1.55);
+vec2 dd=tg-tstar;
+vec2 nn=normalize(vec2(-dd.y,dd.x)+vec2(1e-4,0.));
+vec2 ctrl=mix(tstar,tg,.5)+nn*(hash(vec2(id,7.))-.5)*.44+vec2(0.,.15);
+vec2 pos=mix(mix(tstar,ctrl,k),mix(ctrl,tg,k),k);
+float ex=ease((t-44.-hash(vec2(id,11.))*.55)/2.3);
+pos+=ex*vec2((hash(vec2(id,13.))-.5)*.6,.26+.62*hash(vec2(id,17.)));
+pos.y+=sin(t*1.7+id*31.)*.0032;
+float sw=exp(-pow((tg.x-tsweep)/.08,2.));
+float tw=.78+.22*sin(t*2.2+id*47.);
+float al=smoothstep(0.,.15,k)*(1.-ex)*(tw+sw*1.9);
+float dia=step(.9,hash(vec2(id,23.)));
+float halo=step(.992,hash(vec2(id,29.)));
+float z=hash(vec2(id,5.));
+float size=mix(mix(1.3+2.*z,3.8+4.*z,dia),11.+7.*z,halo);
+al*=mix(1.,.09,halo);
+vec3 base=mix(vec3(1.,.6,.2),vec3(1.,.88,.56),hash(vec2(id,31.)));
+base=mix(base,vec3(1.,.82,.52),dia*.6);
+pc=base*al*(1.+1.7*sw);pk=dia;
+gl_Position=vec4(pos,0.,1.);
+float px=size*min(res.y,res.x*1.08)*.00195*(1.+sw*.9);
+gl_PointSize=clamp(px,1.3,72.);
+if(t<29.5||k<=.001||ex>=.999)gl_Position=vec4(3.,3.,3.,1.);
+}`,`in vec3 pc;in float pk;out vec4 frag;
+void main(){vec2 d=gl_PointCoord*2.-1.;float r=length(d);
+float lum=exp(-6.6*r*r)+.12*exp(-3.*r);
+if(pk>.5)lum=1.15*exp(-220.*r*r)+.42*exp(-8.*r)+1.3*exp(-3.2*r-70.*min(abs(d.x),abs(d.y)));
+frag=vec4(pc*lum,1.);}`)
+const ptx=buildText(compact?8000:11500)
+
 
 const nova=program(`
 uniform vec3 burst;out vec3 tint;
@@ -645,7 +704,13 @@ distance-=.09*en;lens*=1.+.02*en
 let theta=Math.atan2(aimY-height,distance),sy=sin(yaw),cy=cos(yaw),ct=cos(theta),st=sin(theta)
 let forward=[-sy*ct,st,-cy*ct],up=[sy*st,ct,cy*st],right=[cy,0,-sy],eye=[distance*sy,height,distance*cy]
 point=[.5,.5-.5*lens*((.42*(1-.41*E((t-7)/8))-height)*ct-distance*st)/(distance*ct+(.42*(1-.41*E((t-7)/8))-height)*st)]
-uniforms={t,f,mode:2,en,hc:[0,2.45,-.45],hs:Math.min(.95*(distance*aspect/lens)/1.139,.76*(distance/lens)/2.22),hb:1+.028*Math.pow(Math.max(0,Math.sin((t-11.2)*3.15)),6)+.03*en,forward,up,right,eye,lens,res:[c.width,c.height]}
+let tbx=0,tby=.816,thw=.72,thh=.72*aspect/ptx.asp
+if(aspect>1.19){thw=.30;thh=.30*aspect/ptx.asp;tbx=-.60;tby=.74}
+let tsw=-9
+for(let st of [33.6,38.6]){let a=(t-st)/.85;if(a>0&&a<1)tsw=tbx-thw-.12+a*(thw*2+.24)}
+let dS=[-eye[0],5.28-eye[1],-eye[2]],wS=dS[0]*forward[0]+dS[1]*forward[1]+dS[2]*forward[2],aR=c.height/c.width
+let tstar=[(dS[0]*right[0]+dS[1]*right[1]+dS[2]*right[2])*lens*aR/wS,(dS[0]*up[0]+dS[1]*up[1]+dS[2]*up[2])*lens/wS]
+uniforms={t,f,mode:2,en,hc:[0,2.45,-.45],hs:Math.min(.95*(distance*aspect/lens)/1.139,.76*(distance/lens)/2.22),hb:1+.028*Math.pow(Math.max(0,Math.sin((t-11.2)*3.15)),6)+.03*en,tbox:[tbx,tby],thalf:[thw,thh],tstar,tsweep:tsw,forward,up,right,eye,lens,res:[c.width,c.height]}
 bind(screen);G.disable(G.BLEND);G.disable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(sky);fullscreen()
 G.enable(G.DEPTH_TEST)
 use(ridge);G.bindVertexArray(hills.vao);G.drawArrays(G.TRIANGLES,0,hills.n);G.bindVertexArray(null)
@@ -653,6 +718,7 @@ use(pine);G.drawArrays(G.TRIANGLES,0,5400);use(roses);G.drawArrays(G.POINTS,0,25
 use(petals);G.drawArraysInstanced(G.TRIANGLES,0,1404,compact?520:1670);use(parcel);G.drawArrays(G.TRIANGLES,0,1992)
 G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.ONE,G.ONE)
 use(dust);G.drawArrays(G.POINTS,0,91500);use(lace);G.drawArrays(G.POINTS,0,59960);use(snow);G.drawArrays(G.POINTS,0,compact?1300:2400)
+if(t>29.5&&t<47){G.disable(G.DEPTH_TEST);use(ptext);G.bindVertexArray(ptx.vao);G.drawArrays(G.POINTS,0,ptx.n);G.bindVertexArray(null);G.enable(G.DEPTH_TEST)}
 if(t>9.4&&t<19.5){use(heart3d);G.bindVertexArray(heart.vao);G.drawArrays(G.POINTS,0,heart.n);G.bindVertexArray(null)}
 G.depthMask(true);G.disable(G.BLEND);G.disable(G.DEPTH_TEST)
 diffuse(screen,small,.64,0,.29);diffuse(small,temp,0,.92,0);diffuse(temp,small,1.6,0,0);diffuse(small,temp,0,1.6,0)
