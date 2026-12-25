@@ -92,7 +92,7 @@ let u={};for(let i=0;i<G.getProgramParameter(p,G.ACTIVE_UNIFORMS);i++){let n=G.g
 return {p,u}}
 let uniforms
 function use(obj){G.useProgram(obj.p);for(let [key,loc] of Object.entries(obj.u)){let v=uniforms[key];if(v===undefined)continue
-if(typeof v==='number')G.uniform1f(loc,v);else if(v.length===3)G.uniform3fv(loc,v);else G.uniform2fv(loc,v)}
+if(typeof v==='number')G.uniform1f(loc,v);else if(v.length===3)G.uniform3fv(loc,v);else if(v.length===4)G.uniform4fv(loc,v);else G.uniform2fv(loc,v)}
 return obj.u}
 const quad=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0,1);}`
 const sky=program(quad,`in vec2 uv;out vec4 frag;
@@ -409,44 +409,69 @@ uniform vec3 hc;uniform float hs,hb;
 layout(location=0) in vec3 hp;
 layout(location=1) in vec3 hn;
 layout(location=2) in float hr;
-out vec3 hcol;
+layout(location=3) in float part;
+out vec3 hcol;out float hkind;
 void main(){
-float sw=.3*sin((t-9.)*.85);
+float sw=.34*sin((t-9.)*.85);
 vec3 q=hp-vec3(0.,.12,0.);
+q.y*=1.08;
 q.xz=rot(sw)*q.xz;
 q*=hb;
 vec3 p=hc+q*hs;
-float ap=ease((t-9.5-hr*.9)/2.2);
-float dis=ease((t-15.8-hr*.6)/3.6);
-float a0=hr*TAU+(1.-ap)*3.4;
+float ap=ease((t-9.5-hr*1.05)/2.3);
+float a0=hr*TAU+(1.-ap)*3.6;
 float ring=1.-ap;
-p.xz+=vec2(cos(a0),sin(a0))*ring*(1.5+.6*hr);
-p.y+=ring*(.45+.5*hr);
-float a1=hr*TAU+dis*4.8;
-p+=vec3(sin(a1)*.55,.35*dis+.9*dis*dis,cos(a1)*.4)*dis;
-p.xz=rot(dis*2.2)*p.xz;
-vec3 nn=hn;
+p.xz+=vec2(cos(a0),sin(a0))*ring*(1.35+.75*hr);
+p.y+=ring*(.35+.65*hr);
+float dis=ease((t-15.8-hr*.35)/.8);
+float a1=hr*TAU+dis*5.2;
+p+=vec3(sin(a1)*.5,.5*dis+1.3*dis*dis,cos(a1)*.42)*dis;
+p.xz=rot(dis*2.6)*p.xz;
+float beat=pow(max(0.,sin((t-11.2)*3.15)),6.);
+p+=normalize(q+vec3(1e-3))*beat*.04*(.5+.9*hr);
+vec3 nn=normalize(hn);
 nn.xz=rot(sw)*nn.xz;
 vec3 vd=normalize(eye-p);
-vec3 L=normalize(vec3(-.55,.62,.55));
+vec3 L=normalize(vec3(-.55,.66,.5));
+vec3 L2=normalize(vec3(.72,-.22,-.5));
 float lit=max(dot(nn,L),0.);
-float rim=pow(max(0.,1.-abs(dot(nn,vd))),2.4);
-float tw=.7+.3*sin(t*2.4+hr*47.);
-vec3 col=mix(vec3(.18,.24,.68),vec3(.66,.78,1.),.16+.84*lit);
-col+=vec3(1.,.5,.7)*rim*.85;
-col+=vec3(1.,.96,.92)*pow(max(dot(reflect(-L,nn),vd),0.),16.)*.6;
-col*=tw;
+float lit2=max(dot(nn,L2),0.);
+float rim=pow(max(0.,1.-abs(dot(nn,vd))),2.2);
+float spec=pow(max(dot(reflect(-L,nn),vd),0.),22.);
+float tw=.76+.24*sin(t*2.6+hr*47.);
+vec3 dark=vec3(.30,.05,.085);
+vec3 midc=vec3(1.,.46,.33);
+vec3 high=vec3(1.,.88,.64);
+vec3 gold=vec3(1.,.78,.42);
+vec3 col=mix(dark,midc,smoothstep(.02,.52,lit));
+col=mix(col,high,smoothstep(.48,.98,lit));
+col+=midc*lit2*.42;
+col+=gold*rim*1.05;
+col+=vec3(1.,.96,.88)*spec*.9;
+hkind=0.;
+if(part>1.5){
+col=mix(high,gold,hr)*.92;
+hkind=1.;
+}else if(part>.5){
+col=mix(midc,dark,.24)+high*.10;
+col*=.66+.20*sin(t*2.1+hr*61.);
+}
 float al=ap*(1.-dis);
 float fl=exp(-pow((t-12.4)*2.6,2.))*al;
-col+=vec3(.45,.62,.95)*fl*.55;
-col*=al*(.56+.32*rim+.22*lit);
+col+=gold*fl*.45;
+col*=tw*al;
 gl_Position=project(p);
 float d=gl_Position.w;
-gl_PointSize=clamp((2.6+2.4*hr+1.6*rim)*min(res.y,res.x*1.08)*.00172*clamp(10./max(d,.1),.5,1.7),1.8,46.);
+float ps=part>.5?(part>1.5?(8.+10.*hr):(1.5+1.3*hr)):(2.5+2.2*hr+1.7*rim);
+gl_PointSize=clamp(ps*min(res.y,res.x*1.08)*.00172*clamp(10./max(d,.1),.5,1.7),1.6,44.);
 hcol=col;
 if(al<.004||ap<.002)gl_Position=vec4(3.,3.,3.,1.);
-}`,`in vec3 hcol;out vec4 frag;
-void main(){vec2 d=gl_PointCoord*2.-1.;float r=dot(d,d);frag=vec4(hcol*(exp(-6.2*r)+.22*exp(-2.1*r)),1.);}`)
+}`,`in vec3 hcol;in float hkind;out vec4 frag;
+void main(){
+vec2 d=gl_PointCoord*2.-1.;float r=length(d);
+float lum=exp(-6.2*dot(d,d))+.22*exp(-2.1*r);
+if(hkind>.5)lum=1.1*exp(-150.*r*r)+.33*exp(-6.*r)+1.1*exp(-2.6*r-34.*min(abs(d.x),abs(d.y)))+.8*exp(-3.0*r-48.*min(abs((d.x+d.y)*.7071),abs((d.x-d.y)*.7071)));
+frag=vec4(hcol*lum,1.);}`)
 const pine=program(`
 out float h;out float side;out float hue;
 void main(){
@@ -484,13 +509,15 @@ prev=row}
 let vao=G.createVertexArray();G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,new Float32Array(a),G.STATIC_DRAW);G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,0,0);G.bindVertexArray(null);return {vao,n:a.length/3}}
 const hills=B?null:terrain()
 function buildHeart(N){
-const data=new Float32Array(N*7)
+const NS=11000,NI=Math.max(0,N-NS)
+const data=new Float32Array(N*8)
 let seed=20261225>>>0
 const rnd=()=>{seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
 const F=(x,y,z)=>{const a=x*x+2.25*z*z+y*y-1;return a*a*a-x*x*y*y*y-.1125*z*z*y*y*y}
 let k=0,guard=0
-while(k<N&&guard<N*8){
-guard++
+const surf=()=>{
+while(true){
+if(guard++>N*30)return null
 const u=rnd()*2-1,ph=rnd()*tau,sq=Math.sqrt(1-u*u)
 const dx=sq*Math.cos(ph),dy=u,dz=sq*Math.sin(ph)
 let lo=.05,hi=2.3
@@ -505,21 +532,210 @@ const gl2=Math.sqrt(gx*gx+gy*gy+gz*gz)||1
 gx/=gl2;gy/=gl2;gz/=gl2
 const nd=Math.abs(gx*dx+gy*dy+gz*dz)
 if(rnd()>Math.min(1,nd*2/(r*r)))continue
-const o=k*7
-data[o]=x;data[o+1]=y;data[o+2]=z
-data[o+3]=gx;data[o+4]=gy;data[o+5]=gz
+return [x,y,z,gx,gy,gz]
+}
+}
+while(k<NS){
+const g=surf();if(!g)break
+const o=k*8
+data[o]=g[0];data[o+1]=g[1];data[o+2]=g[2]
+data[o+3]=g[3];data[o+4]=g[4];data[o+5]=g[5]
 data[o+6]=rnd()
+data[o+7]=rnd()<.035?2:0
 k++
 }
-const buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,k*7),G.STATIC_DRAW)
+while(k<N){
+const g=surf();if(!g)break
+const rf=.12+.80*Math.cbrt(rnd())
+const o=k*8
+data[o]=g[0]*rf;data[o+1]=g[1]*rf;data[o+2]=g[2]*rf
+data[o+3]=g[3];data[o+4]=g[4];data[o+5]=g[5]
+data[o+6]=rnd()
+data[o+7]=1
+k++
+}
+const buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,k*8),G.STATIC_DRAW)
 const vao=G.createVertexArray();G.bindVertexArray(vao)
-G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,28,0)
-G.enableVertexAttribArray(1);G.vertexAttribPointer(1,3,G.FLOAT,false,28,12)
-G.enableVertexAttribArray(2);G.vertexAttribPointer(2,1,G.FLOAT,false,28,24)
+G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,32,0)
+G.enableVertexAttribArray(1);G.vertexAttribPointer(1,3,G.FLOAT,false,32,12)
+G.enableVertexAttribArray(2);G.vertexAttribPointer(2,1,G.FLOAT,false,32,24)
+G.enableVertexAttribArray(3);G.vertexAttribPointer(3,1,G.FLOAT,false,32,28)
 G.bindVertexArray(null)
 return {vao,n:k}
 }
 const heart=buildHeart(16000)
+
+const whale3d=program(`
+uniform vec3 wc;uniform vec4 wpar;uniform vec4 wt;
+layout(location=0) in vec3 wp;
+layout(location=1) in float ws;
+layout(location=2) in float wq;
+out vec3 wcol;out float wkind;
+void main(){
+float yaw=wpar.x,sc=wpar.y,al=wpar.z;
+float ap=ease((t-wt.x-ws*wt.y*.45)/wt.y);
+float dis=ease((t-wt.z-ws*.25)/wt.w);
+vec3 p=wp;
+float s=clamp((p.x+1.85)/3.7,0.,1.);
+float wgt=pow(1.-s,1.7);
+float swim=sin(t*2.55-s*3.6);
+p.y+=wgt*swim*.24+sin(t*1.5)*.035;
+float ag=0.;
+if(wq>2.5&&wq<3.5){
+ag=fract(ws*5.3+t*.30);
+p.x-=ag*2.7;
+p.y+=ag*ag*.62+.10*sin(ws*47.+t*1.8)*ag;
+p.z+=(hash(vec2(ws,21.))-.5)*ag*1.15;
+}
+if(wq>3.5&&wq<4.5){
+p+=vec3(sin(t*1.15+ws*41.),cos(t*1.35+ws*33.),sin(t*.9+ws*19.))*.11;
+}
+vec3 sca=vec3((hash(vec2(ws,3.1))-.5)*4.8-.15,(hash(vec2(ws,5.7))-.5)*3.1+.25,(hash(vec2(ws,9.3))-.5)*2.2);
+vec3 pp=mix(sca,p,ap);
+pp.y+=dis*(.7+2.7*ws);
+pp.x+=dis*sin(ws*43.)*.6;
+pp.z+=dis*cos(ws*37.)*.5;
+float cyw=cos(yaw),syw=sin(yaw);
+vec3 q=vec3(pp.x*cyw+pp.z*syw,pp.y,-pp.x*syw+pp.z*cyw);
+vec3 g=wc+q*sc;
+float yl=clamp(p.y/.86,-1.,1.);
+float hgt=clamp(yl*.5+.5,0.,1.);
+vec3 c;wkind=0.;
+if(wq<.5){
+c=mix(vec3(.42,.10,.13),vec3(1.,.44,.34),smoothstep(.05,.58,hgt));
+c=mix(c,vec3(1.,.86,.60),smoothstep(.55,.98,hgt)*.92);
+c+=vec3(1.,.68,.50)*smoothstep(.22,.0,hgt)*.34;
+c*=.44+.26*sin(t*2.1+ws*44.);
+}else if(wq<1.5){
+c=mix(vec3(1.,.78,.44),vec3(1.,.92,.72),hash(vec2(ws,4.)));
+c*=.82+.30*sin(t*2.6+ws*33.);
+}else if(wq<2.5){
+c=mix(vec3(.70,.18,.18),vec3(1.,.52,.42),smoothstep(-.3,.7,hgt));
+c*=.30+.24*sin(t*1.9+ws*57.);
+}else if(wq<3.5){
+c=mix(vec3(1.,.86,.58),vec3(1.,.55,.42),ag);
+c*=.62+.38*(1.-ag);
+}else if(wq<4.5){
+c=mix(vec3(1.,.94,.78),vec3(1.,.80,.48),hash(vec2(ws,8.)));
+c*=.62+.38*sin(t*3.3+ws*61.);
+wkind=1.;
+}else if(wq<5.5){
+c=vec3(.92,.82,.68);
+}else{
+c=mix(vec3(.95,.50,.44),vec3(1.,.82,.58),hash(vec2(ws,6.)))*.50;
+c*=.75+.25*sin(t*2.0+ws*37.);
+}
+float a=al*ap*(1.-dis);
+if(wq>2.5&&wq<3.5)a*=(1.-ag*.82);
+gl_Position=project(g);
+float d=gl_Position.w;
+float bp=min(res.y,res.x*1.08)*.00172*clamp(10./max(d,.1),.5,1.7);
+float ps=1.7+1.5*hash(vec2(ws,11.));
+if(wq>1.5&&wq<2.5)ps=1.15+1.0*hash(vec2(ws,11.));
+else if(wq>2.5&&wq<3.5)ps=1.3+1.7*hash(vec2(ws,11.));
+else if(wq>3.5&&wq<4.5)ps=10.+15.*hash(vec2(ws,11.));
+else if(wq>5.5)ps=1.5+1.1*hash(vec2(ws,11.));
+else if(wq>4.5)ps=1.9+1.0*hash(vec2(ws,11.));
+wcol=c*a;
+gl_PointSize=clamp(ps*bp,1.1,64.);
+if(a<.004||d<.3)gl_Position=vec4(3.,3.,3.,1.);
+}`,`in vec3 wcol;in float wkind;out vec4 frag;
+void main(){
+vec2 d=gl_PointCoord*2.-1.;float r=length(d);
+float lum=exp(-5.2*dot(d,d))+.22*exp(-2.0*r);
+if(wkind>.5)lum=1.15*exp(-150.*r*r)+.32*exp(-6.*r)+1.15*exp(-2.5*r-34.*min(abs(d.x),abs(d.y)))+.8*exp(-3.0*r-46.*min(abs((d.x+d.y)*.7071),abs((d.x-d.y)*.7071)));
+frag=vec4(wcol*lum,1.);}`)
+function buildWhale(){
+const L=3.7
+const clamp=(x,a,b)=>x<a?a:x>b?b:x
+const curve=(tab,s)=>{
+if(s<=tab[0][0])return tab[0][1]
+for(let i=0;i<tab.length-1;i++){const a=tab[i],b=tab[i+1];if(s<=b[0]){let t=(s-a[0])/(b[0]-a[0]);t=t*t*(3-2*t);return a[1]+(b[1]-a[1])*t}}
+return tab[tab.length-1][1]
+}
+const TOP=[[0,.028],[.06,.060],[.14,.115],[.24,.205],[.34,.300],[.44,.345],[.56,.340],[.68,.328],[.78,.318],[.86,.308],[.92,.295],[.96,.262],[.985,.195],[1,.075]]
+const BOT=[[0,-.026],[.06,-.054],[.14,-.108],[.24,-.200],[.34,-.300],[.44,-.365],[.52,-.382],[.62,-.370],[.72,-.338],[.82,-.288],[.90,-.230],[.96,-.160],[.99,-.085],[1,-.070]]
+const KK=[[0,.36],[.15,.42],[.35,.62],[.50,.68],[.70,.66],[.86,.57],[.95,.45],[1,.36]]
+const top=s=>curve(TOP,s),bot=s=>curve(BOT,s)
+const mid=s=>.5*(top(s)+bot(s)),hh=s=>.5*(top(s)-bot(s)),thk=s=>hh(s)*curve(KK,s)
+const X=s=>(s-.5)*L
+const body=(s,ang,r)=>{const p=[X(s),mid(s)+hh(s)*r*Math.cos(ang),thk(s)*r*Math.sin(ang)];return p}
+const fluke=(u,v,up)=>{
+const rx=X(.035),ry=mid(.035),a=(up?1:-1)*52*Math.PI/180,ln=up?.74:.66
+const dx=-Math.cos(a),dy=Math.sin(a)
+const bx=rx+dx*ln*u-.20*ln*u*u,by=ry+dy*ln*u+(up?.06:-.02)*ln*u*u
+const hw=ln*(.085*Math.pow(Math.max(0,Math.sin(Math.PI*Math.pow(u,.55))),.85)+.007)
+return [bx+v*hw*dy,by-v*hw*dx,.02*Math.sin(Math.PI*u)*v]
+}
+const pec=(u,v,side)=>{
+const s0=.67,x0=X(s0),c0=mid(s0),h0=hh(s0),t0=thk(s0),ln=.46*L,ang=27*Math.PI/180
+let lx=x0-ln*u*Math.cos(ang)-.16*ln*u*u
+let ly=c0-h0*.60-ln*u*Math.sin(ang)*(1-.32*u)+.02*ln*Math.sin(u*7.)
+const hw=ln*(.082*Math.pow(Math.max(0,Math.sin(Math.PI*Math.pow(u,.68))),.8)+.008)
+lx+=v*hw*Math.sin(ang);ly+=v*hw*Math.cos(ang)
+const z=side*(t0*.62+.15*ln*Math.sin(Math.PI*Math.min(1,u*1.05))+.025*ln*v)
+return [lx,ly,z]
+}
+const dorsal=(u,v)=>{const s0=.36,x0=X(s0),y0=top(s0)-.01;return [x0-.18*.26*u*u+v*.075*(1-u),y0+.26*u,.02*Math.sin(Math.PI*u)*v]}
+const mouth=(u,side)=>{const s=.992-.215*u;return [X(s),mid(s)+hh(s)*(-.05+.38*Math.pow(u,1.5)),side*thk(s)*.95]}
+const N=7800+330+270+560+380+110+2400+760+1300+70+30+170
+const data=new Float32Array(N*5)
+let k=0,sd=9137>>>0
+const rnd=()=>{sd=(sd+0x6D2B79F5)>>>0;let t=sd;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
+const put=(p,part)=>{const o=k*5;data[o]=p[0];data[o+1]=p[1];data[o+2]=p[2];data[o+3]=rnd();data[o+4]=part;k++}
+for(let i=0;i<7800;i++){
+let s;do{s=rnd()}while(rnd()>hh(s)/.37)
+const p=body(s,rnd()*2*Math.PI,1)
+put([p[0]+(rnd()-.5)*.05,p[1]+(rnd()-.5)*.03,p[2]+(rnd()-.5)*.03],0)
+}
+for(let i=0;i<330;i++){const s=.004+.992*rnd();put([X(s)+(rnd()-.5)*.03,top(s)+.012+(rnd()-.5)*.012,(rnd()-.5)*.03],1)}
+for(let i=0;i<270;i++){const s=.004+.992*rnd();put([X(s)+(rnd()-.5)*.03,bot(s)-.012+(rnd()-.5)*.012,(rnd()-.5)*.03],1)}
+for(let i=0;i<560;i++){const up=rnd()<.55;const u=.05+.95*Math.pow(rnd(),.8);const v=rnd()<.5?1:-1;const p=fluke(u,v,up);put([p[0]+(rnd()-.5)*.02,p[1]+(rnd()-.5)*.02,p[2]+(rnd()-.5)*.02],1)}
+for(let i=0;i<380;i++){const side=rnd()<.5?1:-1;const u=.03+.97*rnd();const v=rnd()<.66?1:-1;const p=pec(u,v,side);put([p[0]+(rnd()-.5)*.02,p[1]+(rnd()-.5)*.02,p[2]],1)}
+for(let i=0;i<110;i++){const u=rnd();const v=rnd()<.5?1:-1;const p=dorsal(u,v);put([p[0]+(rnd()-.5)*.015,p[1],p[2]+(rnd()-.5)*.01],1)}
+for(let i=0;i<2400;i++){const s=.02+.96*rnd();const a=rnd()*2*Math.PI;const r=.12+.80*Math.cbrt(rnd());put(body(s,a,Math.min(1,r)),2)}
+for(let i=0;i<1300;i++){
+let p
+if(rnd()<.72){const up=rnd()<.55;const u=.25+.75*rnd();const v=(rnd()<.5?1:-1)*(.55+.45*rnd());p=fluke(u,v,up);p[0]-=.05}
+else{const s=.02+.08*rnd();p=[X(s)-.06,mid(s)+(rnd()-.5)*.42,(rnd()-.5)*.14]}
+put(p,3)
+}
+for(let i=0;i<760;i++){
+let p
+if(i<480){const side=rnd()<.5?1:-1;const u=.04+.92*rnd();const v=(rnd()*2-1)*.85;p=pec(u,v,side)}
+else{const up=rnd()<.5;const u=.04+.92*rnd();const v=(rnd()*2-1)*.8;p=fluke(u,v,up)}
+put(p,6)
+}
+for(let i=0;i<70;i++){const s=.08+.87*rnd();put(body(s,rnd()*2*Math.PI,1.02+.30*rnd()),4)}
+for(let i=0;i<30;i++){const sg=rnd()<.5?1:-1;put([X(.87)+(rnd()-.5)*.03,mid(.87)+hh(.87)*.10+(rnd()-.5)*.03,sg*(thk(.87)*.92+.02)],5)}
+for(let i=0;i<170;i++){const sg=rnd()<.5?1:-1;const p=mouth(rnd(),sg);put([p[0],p[1]+(rnd()-.5)*.012,p[2]],5)}
+const buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,k*5),G.STATIC_DRAW)
+const vao=G.createVertexArray();G.bindVertexArray(vao)
+G.enableVertexAttribArray(0);G.vertexAttribPointer(0,3,G.FLOAT,false,20,0)
+G.enableVertexAttribArray(1);G.vertexAttribPointer(1,1,G.FLOAT,false,20,12)
+G.enableVertexAttribArray(2);G.vertexAttribPointer(2,1,G.FLOAT,false,20,16)
+G.bindVertexArray(null)
+return {vao,n:k}
+}
+const whale=buildWhale()
+function whalePose(t){
+if(t>16.28&&t<22.0){
+const u=Math.max(0,Math.min(1,(t-16.3)/4.7))
+const cx=-4.75+9.7*u
+const cy=3.30+.52*Math.sin(u*Math.PI)+.22*u+.10*Math.sin(t*2.2)
+const cz=-1.45+1.55*u
+return {c:[cx,cy,cz],yaw:.10*Math.sin(t*1.2+.4),sc:1,al:1,wt:[16.30,1.05,21.26,.82]}
+}
+if(t>24.12&&t<29.05){
+const u=(t-24.15)/4.45
+const a=.10*Math.PI+.88*Math.PI*u
+const cx=3.3*Math.cos(a),cz=-1.5*Math.sin(a)+.35
+const cy=2.75+.48*Math.sin(a)+.10*Math.sin(t*2.3)
+const Tx=-3.3*Math.sin(a),Tz=-1.5*Math.cos(a)
+return {c:[cx,cy,cz],yaw:Math.atan2(-Tz,Tx),sc:.74,al:.78,wt:[24.15,.62,28.38,.48]}
+}
+return null
+}
 const TXT='文敏圣诞快乐'
 function buildText(N){
 const CW=1024,CH=232,cv=document.createElement('canvas');cv.width=CW;cv.height=CH
@@ -719,7 +935,9 @@ use(petals);G.drawArraysInstanced(G.TRIANGLES,0,1404,compact?520:1670);use(parce
 G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.ONE,G.ONE)
 use(dust);G.drawArrays(G.POINTS,0,91500);use(lace);G.drawArrays(G.POINTS,0,59960);use(snow);G.drawArrays(G.POINTS,0,compact?1300:2400)
 if(t>29.5&&t<47){G.disable(G.DEPTH_TEST);use(ptext);G.bindVertexArray(ptx.vao);G.drawArrays(G.POINTS,0,ptx.n);G.bindVertexArray(null);G.enable(G.DEPTH_TEST)}
-if(t>9.4&&t<19.5){use(heart3d);G.bindVertexArray(heart.vao);G.drawArrays(G.POINTS,0,heart.n);G.bindVertexArray(null)}
+if(t>9.4&&t<17.0){use(heart3d);G.bindVertexArray(heart.vao);G.drawArrays(G.POINTS,0,heart.n);G.bindVertexArray(null)}
+let wpz=whalePose(t)
+if(wpz){uniforms.wc=wpz.c;uniforms.wpar=[wpz.yaw,wpz.sc,wpz.al,0];uniforms.wt=wpz.wt;use(whale3d);G.bindVertexArray(whale.vao);G.drawArrays(G.POINTS,0,whale.n);G.bindVertexArray(null)}
 G.depthMask(true);G.disable(G.BLEND);G.disable(G.DEPTH_TEST)
 diffuse(screen,small,.64,0,.29);diffuse(small,temp,0,.92,0);diffuse(temp,small,1.6,0,0);diffuse(small,temp,0,1.6,0)
 bind(null);let u=use(finalPass);sample(u.src,screen.tex);sample(u.bloom,temp.tex,1);fullscreen();G.activeTexture(G.TEXTURE1);G.bindTexture(G.TEXTURE_2D,null);G.activeTexture(G.TEXTURE0);G.bindTexture(G.TEXTURE_2D,null)
