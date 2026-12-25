@@ -920,7 +920,7 @@ distance-=.09*en;lens*=1.+.02*en
 let theta=Math.atan2(aimY-height,distance),sy=sin(yaw),cy=cos(yaw),ct=cos(theta),st=sin(theta)
 let forward=[-sy*ct,st,-cy*ct],up=[sy*st,ct,cy*st],right=[cy,0,-sy],eye=[distance*sy,height,distance*cy]
 point=[.5,.5-.5*lens*((.42*(1-.41*E((t-7)/8))-height)*ct-distance*st)/(distance*ct+(.42*(1-.41*E((t-7)/8))-height)*st)]
-let tbx=0,tby=.816,thw=.72,thh=.72*aspect/ptx.asp
+let tbx=0,tby=.850,thw=.70,thh=.70*aspect/ptx.asp
 if(aspect>1.19){thw=.30;thh=.30*aspect/ptx.asp;tbx=-.60;tby=.74}
 let tsw=-9
 for(let st of [33.6,38.6]){let a=(t-st)/.85;if(a>0&&a<1)tsw=tbx-thw-.12+a*(thw*2+.24)}
