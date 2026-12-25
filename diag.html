@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WebGL2 诊断 · 冬夜奇迹</title>
+<style>
+  body{margin:0;padding:18px 16px 40px;background:#0a0f1e;color:#e9eefb;font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+  h1{font-size:18px;margin:6px 0 12px}
+  .card{background:#111a33;border:1px solid #22315c;border-radius:10px;padding:12px 14px;margin:10px 0}
+  .kv{font-size:13px;color:#aebadd;word-break:break-all}
+  .row{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .tag{font-weight:700;padding:1px 8px;border-radius:6px;font-size:13px;white-space:nowrap}
+  .ok{background:#123c25;color:#57e39b;border:1px solid #1f6b45}
+  .bad{background:#3c1414;color:#ff7b7b;border:1px solid #6b2020}
+  canvas{display:block;width:100%;height:56px;border-radius:8px;margin-top:6px;background:#000}
+  small{color:#8fa0c9}
+  #sum{font-size:16px;font-weight:700;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>WebGL2 渲染诊断</h1>
+<div class="card">
+  <div class="kv" id="env">读取环境信息…</div>
+</div>
+<div id="tests"></div>
+<div class="card"><div id="sum">测试中…</div><small>把本页截图发给对方即可定位问题。本页只做本地绘制，不上传任何数据。</small></div>
+<script>
+(() => {
+'use strict';
+const out = document.getElementById('tests');
+const env = document.getElementById('env');
+
+const UA = navigator.userAgent;
+const colors = [];
+function addRow(name, ok, detail, canvas) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<span class="tag ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'PASS' : 'FAIL') + '</span><span>' + name + (detail ? ' <small>' + detail + '</small>' : '') + '</span>';
+  out.appendChild(row);
+  if (canvas) out.appendChild(canvas);
+  colors.push(ok);
+}
+function mkCanvas(h) {
+  const c = document.createElement('canvas');
+  c.width = 480; c.height = h || 112;
+  c.style.height = (h ? h / 2 : 56) + 'px';
+  return c;
+}
+
+// ---------- 0. 环境 ----------
+const probe = document.createElement('canvas');
+const g0 = probe.getContext('webgl2');
+let renderer = '-', vendor = '-', maxPoint = '-', maxTex = '-';
+if (g0) {
+  try {
+    const ext = g0.getExtension('WEBGL_debug_renderer_info');
+    if (ext) { renderer = g0.getParameter(ext.UNMASKED_RENDERER_WEBGL); vendor = g0.getParameter(ext.UNMASKED_VENDOR_WEBGL); }
+    maxPoint = g0.getParameter(g0.ALIASED_POINT_SIZE_RANGE).join('~');
+    maxTex = g0.getParameter(g0.MAX_TEXTURE_SIZE);
+  } catch (e) {}
+}
+env.innerHTML =
+  'UA：' + UA + '<br>' +
+  'WebGL2 上下文：' + (g0 ? '可用' : '<b style="color:#ff7b7b">不可用</b>') + '<br>' +
+  'GL_RENDERER：' + renderer + '<br>' +
+  'GL_VENDOR：' + vendor + '<br>' +
+  '最大点大小：' + maxPoint + ' · 最大纹理：' + maxTex + '<br>' +
+  'DPR：' + devicePixelRatio + ' · 屏幕：' + screen.width + '×' + screen.height + ' · 视口：' + innerWidth + '×' + innerHeight;
+
+if (!g0) {
+  document.getElementById('sum').textContent = '该浏览器的 WebGL2 不可用 → 必须换浏览器（Chrome / Edge / Firefox）';
+  return;
+}
+
+const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+const FS_SOLID = '#version 300 es\nprecision highp float;uniform vec4 c;out vec4 o;void main(){o=c;}';
+const FS_POINT = `#version 300 es
+precision highp float;out vec4 o;
+void main(){vec2 d=gl_PointCoord*2.-1.;float r=length(d);if(r>1.)discard;o=vec4(1.0,0.8,0.4,(1.-r));}`;
+const VS_POINT = `#version 300 es
+void main(){gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=64.0;}`;
+
+function sh(g, type, src) {
+  const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s);
+  if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s) || 'shader compile fail');
+  return s;
+}
+function prog(g, vs, fs) {
+  const p = g.createProgram(); g.attachShader(p, sh(g, g.VERTEX_SHADER, vs)); g.attachShader(p, sh(g, g.FRAGMENT_SHADER, fs)); g.linkProgram(p);
+  if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p) || 'link fail');
+  return p;
+}
+
+// ---------- T1: clear ----------
+function t1() {
+  const c = mkCanvas(), g = c.getContext('webgl2', { preserveDrawingBuffer: true });
+  g.viewport(0, 0, c.width, c.height); g.clearColor(0.1, 0.8, 0.4, 1); g.clear(g.COLOR_BUFFER_BIT);
+  const px = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+  const ok = px[1] > 200 && px[0] < 60; addRow('T1 清屏 clear', ok, '读到 ' + Array.from(px).join(','), c);
+}
+
+// ---------- T2: 着色器 + 三角形 ----------
+function t2() {
+  const c = mkCanvas(), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  g.viewport(0, 0, c.width, c.height); g.clearColor(0.02, 0.03, 0.08, 1); g.clear(g.COLOR_BUFFER_BIT);
+  const p = prog(g, VS, FS_SOLID); g.useProgram(p);
+  const buf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, buf);
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), g.STATIC_DRAW);
+  const loc = g.getAttribLocation(p, 'p'); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+  g.uniform4f(g.getUniformLocation(p, 'c'), 0.25, 0.55, 1.0, 1);
+  g.drawArrays(g.TRIANGLES, 0, 3);
+  const px = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+  const ok = px[2] > 180 && px[0] > 30; addRow('T2 着色器 + 全屏三角形', ok, '读到 ' + Array.from(px).join(','), c);
+}
+
+// ---------- T3: FBO 离屏渲染再贴图 ----------
+function t3() {
+  const c = mkCanvas(), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  g.viewport(0, 0, c.width, c.height); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT);
+  // offscreen
+  const tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tex);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+  g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 64, 64, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+  const fb = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb);
+  g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0);
+  const ps = prog(g, VS, FS_SOLID); g.useProgram(ps);
+  const buf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, buf);
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), g.STATIC_DRAW);
+  const loc = g.getAttribLocation(ps, 'p'); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+  g.uniform4f(g.getUniformLocation(ps, 'c'), 1.0, 0.8, 0.1, 1);
+  g.viewport(0, 0, 64, 64); g.drawArrays(g.TRIANGLES, 0, 3);
+  g.bindFramebuffer(g.FRAMEBUFFER, null);
+  // draw textured quad to screen
+  const FS_TEX = '#version 300 es\nprecision highp float;uniform sampler2D s;out vec4 o;void main(){o=vec4(texture(s,vec2(.5)).rgb,1.);}';
+  const pt = prog(g, VS, FS_TEX); g.useProgram(pt);
+  g.bindBuffer(g.ARRAY_BUFFER, buf);
+  const l2 = g.getAttribLocation(pt, 'p'); g.enableVertexAttribArray(l2); g.vertexAttribPointer(l2, 2, g.FLOAT, false, 0, 0);
+  g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex); g.uniform1i(g.getUniformLocation(pt, 's'), 0);
+  g.viewport(0, 0, c.width, c.height); g.drawArrays(g.TRIANGLES, 0, 3);
+  const px = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+  const ok = px[0] > 200 && px[1] > 150 && px[2] < 80; addRow('T3 离屏 FBO 渲染 + 采样（Bloom 用的机制）', ok, '读到 ' + Array.from(px).join(','), c);
+}
+
+// ---------- T4: 点精灵 gl.POINTS + gl_PointCoord（雪花/粒子用的机制） ----------
+function t4() {
+  const c = mkCanvas(), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  g.viewport(0, 0, c.width, c.height); g.clearColor(0.02, 0.03, 0.08, 1); g.clear(g.COLOR_BUFFER_BIT);
+  try {
+    const p = prog(g, VS_POINT, FS_POINT); g.useProgram(p);
+    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE);
+    g.drawArrays(g.POINTS, 0, 1);
+    g.disable(g.BLEND);
+    const px = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+    const ok = px[0] > 150 && px[1] > 100; addRow('T4 点精灵 gl.POINTS（粒子机制）', ok, '读到 ' + Array.from(px).join(','), c);
+  } catch (e) {
+    addRow('T4 点精灵 gl.POINTS（粒子机制）', false, String(e.message || e).slice(0, 80), null);
+  }
+}
+
+// ---------- T5: 加色混合 + 大量点（烟花/星尘） ----------
+function t5() {
+  const c = mkCanvas(), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  g.viewport(0, 0, c.width, c.height); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT);
+  try {
+    const FS_MANY = `#version 300 es
+precision highp float;out vec4 o;uniform vec2 res;
+void main(){vec2 p=gl_PointCoord*2.-1.;float r=length(p);if(r>1.)discard;o=vec4(0.6,0.8,1.0,(1.-r)*0.6);}`;
+    const VS_MANY = `#version 300 es
+void main(){float i=float(gl_VertexID);float a=i*2.399963;float rr=sqrt(i)*1.35;gl_Position=vec4(cos(a)*rr/160.,sin(a)*rr/30.,0.,1.);gl_PointSize=18.;}`;
+    const p = prog(g, VS_MANY, FS_MANY); g.useProgram(p);
+    g.uniform2f(g.getUniformLocation(p, 'res'), c.width, c.height);
+    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE);
+    g.drawArrays(g.POINTS, 0, 2000);
+    const px = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+    addRow('T5 2000 个叠加点（星尘/烟花）', px[2] > 30 || px[1] > 30, '读到 ' + Array.from(px).join(','), c);
+  } catch (e) {
+    addRow('T5 2000 个叠加点（星尘/烟花）', false, String(e.message || e).slice(0, 80), null);
+  }
+}
+
+const list = [t1, t2, t3, t4, t5];
+for (const fn of list) {
+  try { fn(); } catch (e) { addRow(fn.name.toUpperCase() + ' 异常', false, String(e.message || e).slice(0, 90), null); }
+}
+const passed = colors.filter(Boolean).length;
+const sum = document.getElementById('sum');
+sum.textContent = '结果：' + passed + ' / ' + colors.length + ' 项通过';
+sum.style.color = passed === colors.length ? '#57e39b' : '#ff9a6b';
+})();
+</script>
+</body>
+</html>
